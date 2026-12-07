@@ -1,10 +1,25 @@
 #!/bin/bash
+# Motivnavi Chromium Settings
 # Chromium 新規ユーザー向け初期設定
 #   - 日本語UI（chromium-l10n）
 #   - 検索エンジン: Google（推奨ポリシー＝ユーザーが後から変更可）
 #   - ブックマークバー: enoki.xyz / motivnavi.enoki.xyz / blog.caramelos.xyz
-# 使い方: sudo bash /motivnavi/motivnavi-chromium-settings/chromium-defaults-setup.sh
+#
+# 使い方: sudo bash /motivnavi/motivnavi-chromium-settings/chromium-defaults-setup.sh [--no-install]
+#   --no-install  apt を使わない（chromium-l10n を入れない）。
+#                 インストーラーやライブ環境の組み立てなど、ネットが無い場面用。
 set -euo pipefail
+
+NO_INSTALL=0
+for arg in "$@"; do
+  case "$arg" in
+    --no-install) NO_INSTALL=1 ;;
+    -h|--help)
+      sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0 ;;
+    *) echo "不明なオプション: $arg" >&2; exit 1 ;;
+  esac
+done
 
 if [ "$EUID" -ne 0 ]; then
   echo "sudo で実行してください" >&2
@@ -15,24 +30,43 @@ CONF_DIR=/etc/chromium
 STAMP=$(date +%Y%m%d%H%M%S)
 install -d "$CONF_DIR" "$CONF_DIR/policies/recommended"
 
-backup() {
-  [ -e "$1" ] && cp -a "$1" "$1.bak.$STAMP" && echo "バックアップ: $1.bak.$STAMP"
-  return 0
+# 内容が変わるときだけ、元のファイルをバックアップしてから書き込む
+# 使い方: printf '%s\n' "$内容" | write_file パス
+write_file() {
+  local dest=$1 tmp
+  tmp=$(mktemp)
+  cat > "$tmp"
+  if [ -e "$dest" ] && cmp -s "$tmp" "$dest"; then
+    rm -f "$tmp"
+    echo "変更なし: $dest"
+    return 0
+  fi
+  if [ -e "$dest" ]; then
+    cp -a "$dest" "$dest.bak.$STAMP"
+    echo "バックアップ: $dest.bak.$STAMP"
+  fi
+  cat "$tmp" > "$dest"
+  chmod 644 "$dest"
+  rm -f "$tmp"
+  echo "書き込み: $dest"
 }
 
 # ---- 1. 日本語UI ------------------------------------------------------
 # Debian系のchromiumは英語以外の言語ファイルが別パッケージ
-if apt-get install -y chromium-l10n; then
+if dpkg -s chromium-l10n >/dev/null 2>&1; then
+  echo "chromium-l10n はインストール済みです"
+elif [ "$NO_INSTALL" -eq 1 ]; then
+  echo "注意: chromium-l10n が未インストールです（--no-install のためスキップ。UIは英語のままです）" >&2
+elif DEBIAN_FRONTEND=noninteractive apt-get install -y chromium-l10n; then
   echo "chromium-l10n をインストールしました"
 else
-  echo "注意: chromium-l10n が見つかりませんでした（UI言語はスキップ）" >&2
+  echo "注意: chromium-l10n をインストールできませんでした（UI言語はスキップ）" >&2
 fi
 
 # ---- 2. 初期ブックマーク ----------------------------------------------
 # パッケージ更新で上書きされないよう /etc 側に置く
 BOOKMARKS="$CONF_DIR/initial_bookmarks.html"
-backup "$BOOKMARKS"
-cat > "$BOOKMARKS" <<'EOF'
+write_file "$BOOKMARKS" <<'EOF'
 <!DOCTYPE NETSCAPE-Bookmark-file-1>
 <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
 <TITLE>Bookmarks</TITLE>
@@ -75,13 +109,11 @@ if [ ${#targets[@]} -eq 0 ]; then
   targets=("$CONF_DIR/initial_preferences" "$CONF_DIR/master_preferences")
 fi
 for f in "${targets[@]}"; do
-  backup "$f"
-  printf '%s\n' "$PREFS_JSON" > "$f"
-  echo "書き込み: $f"
+  printf '%s\n' "$PREFS_JSON" | write_file "$f"
 done
 
 # ---- 4. 検索エンジン = Google（recommended＝ユーザーが変更可能） --------
-cat > "$CONF_DIR/policies/recommended/enoki-search.json" <<'EOF'
+write_file "$CONF_DIR/policies/recommended/enoki-search.json" <<'EOF'
 {
   "DefaultSearchProviderEnabled": true,
   "DefaultSearchProviderName": "Google",
@@ -91,7 +123,6 @@ cat > "$CONF_DIR/policies/recommended/enoki-search.json" <<'EOF'
   "DefaultSearchProviderIconURL": "https://www.google.com/favicon.ico"
 }
 EOF
-echo "書き込み: $CONF_DIR/policies/recommended/enoki-search.json"
 
 # managed（強制）ポリシーで別の検索エンジンが固定されていると recommended は負けるので警告
 if [ -d "$CONF_DIR/policies/managed" ] && \
