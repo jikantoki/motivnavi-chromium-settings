@@ -44,7 +44,7 @@ chromium --user-data-dir=$(mktemp -d)
 | 項目 | ファイル | 内容 |
 |---|---|---|
 | 日本語UI | （パッケージ `chromium-l10n`） | Debian 系の Chromium は英語以外の言語ファイルが別パッケージのため、これが無いとシステムが日本語でも英語表示になります |
-| ブックマーク | `/etc/chromium/initial_bookmarks.html` | 初回起動時にブックマークバーへ読み込むブックマーク |
+| ブックマーク | `/etc/chromium/initial_bookmarks.html` | 初回起動時にブックマークバーへ読み込むブックマーク（ファビコン入り） |
 | 初期設定 | `/etc/chromium/initial_preferences`（`master_preferences`） | ブックマークの読み込み元、ブックマークバーを常に表示、Webページの優先言語（`ja,en-US,en`） |
 | 検索エンジン | `/etc/chromium/policies/recommended/enoki-search.json` | Google を既定の検索エンジンにする（recommended なので、ユーザーは後から変更できます） |
 
@@ -67,7 +67,15 @@ chromium --user-data-dir=$(mktemp -d)
 
 ## ブックマークを変更する
 
-`chromium-defaults-setup.sh` の「2. 初期ブックマーク」の `<DT><A HREF="...">名前</A>` の行を追加・変更して、もう一度実行します。
+`chromium-defaults-setup.sh` の「2. 初期ブックマーク」にある `BOOKMARK_LIST` に、`"URL|名前|ファビコンのファイル名"` の形で追加・変更して、もう一度実行します。
+
+ファビコンは `favicons/` に PNG（32×32 推奨）で置きます。実行時に base64 にしてブックマークファイルに埋め込むので、初回起動時から（サイトを開く前から）アイコンが表示されます。ファイルが無い場合は、アイコンなしで登録します。
+
+| ファイル | サイト |
+|---|---|
+| `favicons/enoki.xyz.png` | https://enoki.xyz |
+| `favicons/motivnavi.enoki.xyz.png` | https://motivnavi.enoki.xyz |
+| `favicons/blog.caramelos.xyz.png` | https://blog.caramelos.xyz |
 
 ---
 

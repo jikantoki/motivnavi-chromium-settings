@@ -66,7 +66,18 @@ fi
 # ---- 2. 初期ブックマーク ----------------------------------------------
 # パッケージ更新で上書きされないよう /etc 側に置く
 BOOKMARKS="$CONF_DIR/initial_bookmarks.html"
-write_file "$BOOKMARKS" <<'EOF'
+
+# ブックマークバーに入れるもの: "URL|名前|ファビコン（favicons/ 内のファイル名）"
+# ファビコンは base64 にしてブックマークファイルに埋め込む（初回起動時から表示される）
+BOOKMARK_LIST=(
+  "https://enoki.xyz/|エノキ電気|enoki.xyz.png"
+  "https://motivnavi.enoki.xyz/|Motivnavi OS|motivnavi.enoki.xyz.png"
+  "https://blog.caramelos.xyz/|エノキ電気ニュース|blog.caramelos.xyz.png"
+)
+FAVICON_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/favicons"
+
+{
+  cat <<'EOF'
 <!DOCTYPE NETSCAPE-Bookmark-file-1>
 <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
 <TITLE>Bookmarks</TITLE>
@@ -74,12 +85,22 @@ write_file "$BOOKMARKS" <<'EOF'
 <DL><p>
     <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">ブックマーク バー</H3>
     <DL><p>
-        <DT><A HREF="https://enoki.xyz/">エノキ電気</A>
-        <DT><A HREF="https://motivnavi.enoki.xyz/">Motivnavi OS</A>
-        <DT><A HREF="https://blog.caramelos.xyz/">エノキ電気ニュース</A>
+EOF
+  for entry in "${BOOKMARK_LIST[@]}"; do
+    IFS='|' read -r url name icon <<< "$entry"
+    icon_attr=""
+    if [ -n "$icon" ] && [ -f "$FAVICON_DIR/$icon" ]; then
+      icon_attr=" ICON=\"data:image/png;base64,$(base64 -w0 "$FAVICON_DIR/$icon")\""
+    elif [ -n "$icon" ]; then
+      echo "注意: ファビコンが見つかりません: $FAVICON_DIR/$icon（アイコンなしで登録）" >&2
+    fi
+    echo "        <DT><A HREF=\"$url\"$icon_attr>$name</A>"
+  done
+  cat <<'EOF'
     </DL><p>
 </DL><p>
 EOF
+} | write_file "$BOOKMARKS"
 
 # ---- 3. 初期設定（新しいプロファイルの初回起動時だけ適用） -------------
 PREFS_JSON=$(cat <<EOF
